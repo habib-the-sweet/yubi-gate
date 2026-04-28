@@ -37,7 +37,7 @@ from flask import (
 from yubico_client import Yubico
 from yubico_client.yubico_exceptions import YubicoError
 
-# ── configuration ──────────────────────────────────────────────────────────────
+### ── configuration ──────────────────────────────────────────────────────────────
 
 CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", "config.yaml")).expanduser().resolve()
 
@@ -48,17 +48,17 @@ YUBICO_SECRET_KEY = os.environ["YUBICO_SECRET_KEY"]
 COOKIE_NAME = os.environ.get("COOKIE_NAME", "yubi_session")
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "1") == "1"
 
-# Fallback TTL — used only if config.yaml has no `session.ttl_seconds`.
+### Fallback TTL — used only if config.yaml has no `session.ttl_seconds`.
 DEFAULT_SESSION_TTL = int(os.environ.get("SESSION_TTL", str(12 * 3600)))
 
-# ── app & yubico client ────────────────────────────────────────────────────────
+### ── app & yubico client ────────────────────────────────────────────────────────
 
 app = Flask(__name__)
 log = logging.getLogger("yubi-auth")
 
 _yubi = Yubico(YUBICO_CLIENT_ID, YUBICO_SECRET_KEY)
 
-# ── config loader (hot reload on mtime change) ────────────────────────────────
+### ── config loader (hot reload on mtime change) ────────────────────────────────
 
 _config_lock = threading.Lock()
 _config_state: dict[str, Any] = {
@@ -122,7 +122,7 @@ def load_config() -> dict[str, Any]:
         return _config_state["data"]
 
 
-# ── session token (signed cookie, no DB) ──────────────────────────────────────
+### ── session token (signed cookie, no DB) ──────────────────────────────────────
 
 
 def _sign(payload: bytes) -> str:
@@ -158,7 +158,7 @@ def verify_token(token: str, user_agent: str) -> str | None:
     return public_id
 
 
-# ── helpers ───────────────────────────────────────────────────────────────────
+### ── helpers ───────────────────────────────────────────────────────────────────
 
 
 def client_ip() -> str:
@@ -184,7 +184,7 @@ def safe_next(url: str) -> str:
     return url
 
 
-# ── routes ────────────────────────────────────────────────────────────────────
+### ── routes ────────────────────────────────────────────────────────────────────
 
 
 @app.route("/auth")
@@ -258,7 +258,7 @@ def healthz():
     return {"ok": True, "keys": len(cfg["keys"]), "ttl": cfg["session_ttl"]}
 
 
-# ── entrypoint ────────────────────────────────────────────────────────────────
+### ── entrypoint ────────────────────────────────────────────────────────────────
 
 
 if __name__ == "__main__":

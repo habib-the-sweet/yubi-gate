@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Installer for yubi-auth on a Debian/Ubuntu host (e.g. 192.168.0.20).
-# Runs the service in Docker via docker compose. Nginx is expected on the host.
+### Installer for yubi-auth on a Debian/Ubuntu host (e.g. 192.168.0.20).
+### Runs the service in Docker via docker compose. Nginx is expected on the host.
 #
-# Usage (as root on the target server):
-#     bash deploy/install.sh
+### Usage (as root on the target server):
+###     bash deploy/install.sh
 #
-# Idempotent: re-running rebuilds the image and restarts the container,
-# preserving /etc/yubi-auth/{yubi-auth.env,config.yaml}.
+### Idempotent: re-running rebuilds the image and restarts the container,
+### preserving /etc/yubi-auth/{yubi-auth.env,config.yaml}.
 
 set -euo pipefail
 
@@ -19,7 +19,7 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
-# ── 1. docker engine + compose plugin ─────────────────────────────────────────
+### ── 1. docker engine + compose plugin ─────────────────────────────────────────
 if ! command -v docker >/dev/null; then
     echo "==> Installing Docker Engine"
     apt-get update -y
@@ -38,7 +38,7 @@ https://download.docker.com/linux/${ID} ${VERSION_CODENAME} stable" \
     systemctl enable --now docker
 fi
 
-# ── 2. sync code into /opt/yubi-auth ──────────────────────────────────────────
+### ── 2. sync code into /opt/yubi-auth ──────────────────────────────────────────
 echo "==> Syncing application code to $APP_DIR"
 mkdir -p "$APP_DIR"
 rsync -a --delete \
@@ -50,7 +50,7 @@ rsync -a --delete \
     --exclude '__pycache__' \
     "$REPO_DIR/" "$APP_DIR/"
 
-# ── 3. configuration in /etc/yubi-auth (persists across deploys) ──────────────
+### ── 3. configuration in /etc/yubi-auth (persists across deploys) ──────────────
 echo "==> Preparing $ETC_DIR"
 mkdir -p "$ETC_DIR"
 chmod 750 "$ETC_DIR"
@@ -58,8 +58,8 @@ chmod 750 "$ETC_DIR"
 if [[ ! -f "$ETC_DIR/yubi-auth.env" ]]; then
     echo "    creating $ETC_DIR/yubi-auth.env from .env.example (FILL IN SECRETS!)"
     install -m 600 -o root -g root "$REPO_DIR/.env.example" "$ETC_DIR/yubi-auth.env"
-    sed -i "s|^CONFIG_PATH=.*|# CONFIG_PATH is fixed inside the container|" "$ETC_DIR/yubi-auth.env"
-    sed -i "s|^BIND_ADDRESS=.*|# BIND_ADDRESS is fixed inside the container|" "$ETC_DIR/yubi-auth.env"
+    sed -i "s|^CONFIG_PATH=.*|### CONFIG_PATH is fixed inside the container|" "$ETC_DIR/yubi-auth.env"
+    sed -i "s|^BIND_ADDRESS=.*|### BIND_ADDRESS is fixed inside the container|" "$ETC_DIR/yubi-auth.env"
     NEW_SECRET=$(openssl rand -hex 32)
     sed -i "s|^SESSION_SECRET=.*|SESSION_SECRET=$NEW_SECRET|" "$ETC_DIR/yubi-auth.env"
 fi
@@ -69,27 +69,27 @@ if [[ ! -f "$ETC_DIR/config.yaml" ]]; then
     install -m 644 -o root -g root "$REPO_DIR/config.yaml.example" "$ETC_DIR/config.yaml"
 fi
 
-# Wire compose to use these files (symlinks, so editing /etc/yubi-auth/* is the
-# single source of truth — both for ad-hoc `docker compose` runs from $APP_DIR
-# and for the systemd unit below).
+### Wire compose to use these files (symlinks, so editing /etc/yubi-auth/* is the
+### single source of truth — both for ad-hoc `docker compose` runs from $APP_DIR
+### and for the systemd unit below).
 ln -sfn "$ETC_DIR/yubi-auth.env" "$APP_DIR/.env"
 ln -sfn "$ETC_DIR/config.yaml"   "$APP_DIR/config.yaml"
 
-# ── 4. build & start ──────────────────────────────────────────────────────────
+### ── 4. build & start ──────────────────────────────────────────────────────────
 echo "==> Building image and starting container"
 cd "$APP_DIR"
 docker compose pull --ignore-pull-failures || true
 docker compose build
 docker compose up -d --remove-orphans
 
-# ── 5. summary ────────────────────────────────────────────────────────────────
+### ── 5. summary ────────────────────────────────────────────────────────────────
 cat <<EOF
 
 ==> Done.
 
    Config files (edit these — they survive redeploys):
-     $ETC_DIR/yubi-auth.env     # SESSION_SECRET, YUBICO_CLIENT_ID, YUBICO_SECRET_KEY
-     $ETC_DIR/config.yaml       # whitelist + authorised keys
+     $ETC_DIR/yubi-auth.env     ### SESSION_SECRET, YUBICO_CLIENT_ID, YUBICO_SECRET_KEY
+     $ETC_DIR/config.yaml       ### whitelist + authorised keys
 
    After editing yubi-auth.env:
      cd $APP_DIR && docker compose restart

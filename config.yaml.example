@@ -1,24 +1,24 @@
-# Session settings (hot-reloaded — no container restart needed).
+### Session settings (hot-reloaded — no container restart needed).
 session:
-  # How long a successful login is remembered, in seconds. 12 hours by default.
+  ### How long a successful login is remembered, in seconds. 12 hours by default.
   ttl_seconds: 43200
 
-# Networks that bypass YubiKey auth entirely.
-# Any client whose source IP matches will be passed straight to the upstream.
+### Networks that bypass YubiKey auth entirely.
+### Any client whose source IP matches will be passed straight to the upstream.
 whitelist:
   - 192.168.0.0/24
   - 10.0.0.0/8
-  # - 1.2.3.4/32
+  ### - 1.2.3.4/32
 
-# Authorised YubiKeys.
-# `public_id` is the first 12 characters of any OTP from the key (modhex).
-# `comment`   is free-form text — use it to remember whose key this is.
-# `enabled`   set to false to revoke a key without deleting the entry.
+### Authorised YubiKeys.
+### `public_id` is the first 12 characters of any OTP from the key (modhex).
+### `comment`   is free-form text — use it to remember whose key this is.
+### `enabled`   set to false to revoke a key without deleting the entry.
 keys:
   - public_id: ccccccbllcrb
     comment: "miv — main YubiKey"
     enabled: true
 
-  # - public_id: ccccccdeadbe
-  #   comment: "Vasya — backup key"
-  #   enabled: true
+  ### - public_id: ccccccdeadbe
+  ###   comment: "Vasya — backup key"
+  ###   enabled: true

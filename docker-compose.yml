@@ -5,22 +5,22 @@ services:
     container_name: yubi-auth
     restart: unless-stopped
 
-    # Secrets (SESSION_SECRET, YUBICO_*) live in .env next to this file.
+    ### Secrets (SESSION_SECRET, YUBICO_*) live in .env next to this file.
     env_file:
       - .env
 
     environment:
       CONFIG_PATH: /app/config.yaml
 
-    # Whitelist + authorised keys + session TTL. Edits are picked up live.
+    ### Whitelist + authorised keys + session TTL. Edits are picked up live.
     volumes:
       - ./config.yaml:/app/config.yaml:ro
 
-    # Bound to loopback only — nginx on the host is the public face.
+    ### Bound to loopback only — nginx on the host is the public face.
     ports:
       - "127.0.0.1:8000:8000"
 
-    # ── hardening ────────────────────────────────────────────────────────────
+    ### hardening 
     read_only: true
     tmpfs:
       - /tmp:size=16M
