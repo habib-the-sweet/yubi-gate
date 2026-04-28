@@ -1,0 +1,33 @@
+[Unit]
+Description=YubiKey auth gate for nginx
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=yubiauth
+Group=yubiauth
+EnvironmentFile=/etc/yubi-auth/yubi-auth.env
+WorkingDirectory=/opt/yubi-auth
+ExecStart=/opt/yubi-auth/venv/bin/gunicorn \
+    --workers 2 \
+    --bind ${BIND_ADDRESS} \
+    --access-logfile - \
+    --error-logfile - \
+    app:app
+Restart=on-failure
+RestartSec=3
+
+# hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/var/log/yubi-auth
+
+[Install]
+WantedBy=multi-user.target

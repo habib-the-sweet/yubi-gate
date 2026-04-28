@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authentication</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#0b0d10;
+    color:#e8e8e8;
+    font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  }
+  form{width:340px}
+  label{
+    display:block;
+    margin-bottom:.75rem;
+    font-size:1rem;
+    color:#bdbdbd;
+    letter-spacing:.01em;
+  }
+  input{
+    width:100%;
+    padding:.85rem 1rem;
+    border:1px solid #2a2d33;
+    background:#15171b;
+    color:#fff;
+    border-radius:8px;
+    font:1rem ui-monospace,SFMono-Regular,Menlo,monospace;
+    letter-spacing:.05em;
+  }
+  input:focus{outline:none;border-color:#888;background:#1a1d22}
+  .err{
+    margin-top:.75rem;
+    color:#ff8585;
+    font-size:.85rem;
+    min-height:1em;
+  }
+</style>
+</head>
+<body>
+  <form method="post" autocomplete="off" spellcheck="false">
+    <label for="otp">Enter your YubiKey</label>
+    <input id="otp" name="otp" autofocus>
+    {% if error %}<div class="err">{{ error }}</div>{% endif %}
+  </form>
+</body>
+</html>

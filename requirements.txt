@@ -1,0 +1,4 @@
+flask>=3.0,<4
+gunicorn>=21,<24
+yubico-client>=1.13,<2
+PyYAML>=6,<7
