@@ -12,13 +12,22 @@ services:
     environment:
       CONFIG_PATH: /app/config.yaml
 
-    # Whitelist + authorised keys. Edits are picked up live (no restart).
+    # Whitelist + authorised keys + session TTL. Edits are picked up live.
     volumes:
       - ./config.yaml:/app/config.yaml:ro
 
     # Bound to loopback only — nginx on the host is the public face.
     ports:
       - "127.0.0.1:8000:8000"
+
+    # ── hardening ────────────────────────────────────────────────────────────
+    read_only: true
+    tmpfs:
+      - /tmp:size=16M
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).status == 200 else 1)"]

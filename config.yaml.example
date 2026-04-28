@@ -1,3 +1,8 @@
+# Session settings (hot-reloaded — no container restart needed).
+session:
+  # How long a successful login is remembered, in seconds. 12 hours by default.
+  ttl_seconds: 43200
+
 # Networks that bypass YubiKey auth entirely.
 # Any client whose source IP matches will be passed straight to the upstream.
 whitelist:

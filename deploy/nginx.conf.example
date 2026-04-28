@@ -1,3 +1,7 @@
+# ── rate limit zone for the YubiKey login form ───────────────────────────────
+# 10 requests/min per source IP, with a small burst (no delay — fail fast).
+limit_req_zone $binary_remote_addr zone=yubi_login:10m rate=10r/m;
+
 upstream mamba_backend {
     server mamba-front.kube.td.systems:443;
     keepalive 16;
@@ -13,12 +17,25 @@ server {
     # ssl_certificate_key /etc/ssl/.../privkey.pem;
 
     # ── public yubi-auth endpoints (login / logout) ───────────────────────────
+
+    # rate-limited POST/GET of the login form (anti bruteforce + DoS amplifier).
+    location = /_auth/login {
+        limit_req zone=yubi_login burst=5 nodelay;
+        proxy_pass         http://127.0.0.1:8000/login;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   User-Agent        $http_user_agent;
+    }
+
     location /_auth/ {
         proxy_pass         http://127.0.0.1:8000/;
         proxy_set_header   Host              $host;
         proxy_set_header   X-Real-IP         $remote_addr;
         proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_set_header   User-Agent        $http_user_agent;
     }
 
     # ── internal subrequest target for auth_request ───────────────────────────
@@ -27,8 +44,9 @@ server {
         proxy_pass              http://127.0.0.1:8000/auth;
         proxy_pass_request_body off;
         proxy_set_header        Content-Length "";
-        proxy_set_header        X-Real-IP  $remote_addr;
-        proxy_set_header        Cookie     $http_cookie;
+        proxy_set_header        X-Real-IP   $remote_addr;
+        proxy_set_header        Cookie      $http_cookie;
+        proxy_set_header        User-Agent  $http_user_agent;
     }
 
     # ── main traffic — gated by yubi-auth ─────────────────────────────────────

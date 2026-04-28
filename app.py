@@ -6,6 +6,12 @@ Endpoints (mounted by nginx under /_auth/):
     POST /login       — verifies OTP via Yubico cloud, sets HMAC session cookie.
     GET  /logout      — clears the session cookie.
     GET  /healthz     — liveness probe.
+
+Session cookie format (HMAC-signed, stateless):
+    public_id | exp | ua_hash | sig
+where `ua_hash` is HMAC(SECRET, "ua:" + User-Agent)[:16] — binds the cookie to
+the browser that obtained it, so a stolen cookie used from a different
+client (different UA string) is rejected.
 """
 
 from __future__ import annotations
@@ -41,7 +47,9 @@ YUBICO_SECRET_KEY = os.environ["YUBICO_SECRET_KEY"]
 
 COOKIE_NAME = os.environ.get("COOKIE_NAME", "yubi_session")
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "1") == "1"
-SESSION_TTL = int(os.environ.get("SESSION_TTL", str(7 * 24 * 3600)))
+
+# Fallback TTL — used only if config.yaml has no `session.ttl_seconds`.
+DEFAULT_SESSION_TTL = int(os.environ.get("SESSION_TTL", str(12 * 3600)))
 
 # ── app & yubico client ────────────────────────────────────────────────────────
 
@@ -53,7 +61,10 @@ _yubi = Yubico(YUBICO_CLIENT_ID, YUBICO_SECRET_KEY)
 # ── config loader (hot reload on mtime change) ────────────────────────────────
 
 _config_lock = threading.Lock()
-_config_state: dict[str, Any] = {"mtime": 0.0, "data": {"whitelist": [], "keys": {}}}
+_config_state: dict[str, Any] = {
+    "mtime": 0.0,
+    "data": {"whitelist": [], "keys": {}, "session_ttl": DEFAULT_SESSION_TTL},
+}
 
 
 def load_config() -> dict[str, Any]:
@@ -87,9 +98,27 @@ def load_config() -> dict[str, Any]:
                 "enabled": bool(entry.get("enabled", True)),
             }
 
+        session_cfg = raw.get("session") or {}
+        try:
+            ttl = int(session_cfg.get("ttl_seconds", DEFAULT_SESSION_TTL))
+            if ttl < 60:
+                raise ValueError("ttl_seconds must be at least 60")
+        except (TypeError, ValueError) as exc:
+            log.warning("invalid session.ttl_seconds (%s); using fallback", exc)
+            ttl = DEFAULT_SESSION_TTL
+
         _config_state["mtime"] = mtime
-        _config_state["data"] = {"whitelist": whitelist, "keys": keys}
-        log.info("config reloaded: %d keys, %d whitelist entries", len(keys), len(whitelist))
+        _config_state["data"] = {
+            "whitelist": whitelist,
+            "keys": keys,
+            "session_ttl": ttl,
+        }
+        log.info(
+            "config reloaded: %d keys, %d whitelist entries, ttl=%ds",
+            len(keys),
+            len(whitelist),
+            ttl,
+        )
         return _config_state["data"]
 
 
@@ -100,18 +129,26 @@ def _sign(payload: bytes) -> str:
     return hmac.new(SESSION_SECRET, payload, hashlib.sha256).hexdigest()
 
 
-def make_token(public_id: str) -> str:
-    exp = int(time.time()) + SESSION_TTL
-    payload = f"{public_id}|{exp}"
+def _ua_fingerprint(user_agent: str) -> str:
+    """Per-secret hash of the UA string. Truncated to keep cookies small."""
+    return hmac.new(SESSION_SECRET, b"ua:" + user_agent.encode("utf-8", "replace"), hashlib.sha256).hexdigest()[:16]
+
+
+def make_token(public_id: str, user_agent: str, ttl: int) -> str:
+    exp = int(time.time()) + ttl
+    ua_h = _ua_fingerprint(user_agent)
+    payload = f"{public_id}|{exp}|{ua_h}"
     return f"{payload}|{_sign(payload.encode())}"
 
 
-def verify_token(token: str) -> str | None:
+def verify_token(token: str, user_agent: str) -> str | None:
     try:
-        public_id, exp, sig = token.rsplit("|", 2)
+        public_id, exp, ua_h, sig = token.rsplit("|", 3)
     except ValueError:
         return None
-    if not hmac.compare_digest(_sign(f"{public_id}|{exp}".encode()), sig):
+    if not hmac.compare_digest(_sign(f"{public_id}|{exp}|{ua_h}".encode()), sig):
+        return None
+    if not hmac.compare_digest(_ua_fingerprint(user_agent), ua_h):
         return None
     try:
         if int(exp) <= time.time():
@@ -126,6 +163,10 @@ def verify_token(token: str) -> str | None:
 
 def client_ip() -> str:
     return request.headers.get("X-Real-IP") or (request.remote_addr or "")
+
+
+def client_ua() -> str:
+    return request.headers.get("User-Agent", "")
 
 
 def ip_whitelisted(ip: str) -> bool:
@@ -152,7 +193,7 @@ def auth():
     if ip_whitelisted(client_ip()):
         return "", 200
     token = request.cookies.get(COOKIE_NAME)
-    if token and verify_token(token):
+    if token and verify_token(token, client_ua()):
         return "", 200
     return "", 401
 
@@ -168,20 +209,28 @@ def login():
             error = "Invalid OTP"
         else:
             public_id = otp[:-32].lower()
-            entry = load_config()["keys"].get(public_id)
+            cfg = load_config()
+            entry = cfg["keys"].get(public_id)
             if not entry or not entry["enabled"]:
                 log.warning("rejected unknown/disabled key %s from %s", public_id, client_ip())
                 error = "Key is not authorized"
             else:
                 try:
                     if _yubi.verify(otp):
-                        log.info("login ok: %s (%s) from %s", public_id, entry["comment"], client_ip())
-                        token = make_token(public_id)
+                        ttl = cfg["session_ttl"]
+                        log.info(
+                            "login ok: %s (%s) from %s ttl=%ds",
+                            public_id,
+                            entry["comment"],
+                            client_ip(),
+                            ttl,
+                        )
+                        token = make_token(public_id, client_ua(), ttl)
                         resp = make_response(redirect(next_url))
                         resp.set_cookie(
                             COOKIE_NAME,
                             token,
-                            max_age=SESSION_TTL,
+                            max_age=ttl,
                             httponly=True,
                             secure=COOKIE_SECURE,
                             samesite="Lax",
@@ -205,7 +254,8 @@ def logout():
 
 @app.route("/healthz")
 def healthz():
-    return {"ok": True, "keys": len(load_config()["keys"])}
+    cfg = load_config()
+    return {"ok": True, "keys": len(cfg["keys"]), "ttl": cfg["session_ttl"]}
 
 
 # ── entrypoint ────────────────────────────────────────────────────────────────
